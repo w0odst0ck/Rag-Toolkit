@@ -1,5 +1,5 @@
 """
-rag-toolkit / core / prompts.py
+ragbricks / core / prompts.py
 
 Reusable prompt templates for RAG pipelines.
 
@@ -7,7 +7,7 @@ All templates expect ``str.format()`` keyword arguments.
 """
 
 # ── Relevance Scoring (reranker) ──────────────────────────────────────
-RELEVANCE_PROMPT = """\
+RELEVANCE_PROMPT = '''\
 任务：评估用户query与内容的相关性。
 
 评分标准：
@@ -24,7 +24,7 @@ RELEVANCE_PROMPT = """\
 
 请严格按以下 JSON 格式回复：
 {{"评分依据": "<理由>", "相关性评分": <0|1|2|3|4|5>}}
-"""
+'''
 
 # ── Multi‑Query Generation ───────────────────────────────────────────
 MULTI_QUERY_GENERATE = """\

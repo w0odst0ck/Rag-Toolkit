@@ -1,5 +1,5 @@
 """
-rag-toolkit / pipelines / base_rag.py
+ragbricks / pipelines / base_rag.py
 
 Generic RAG pipeline base class.
 
@@ -16,21 +16,20 @@ Subclass and override hook methods for domain-specific logic.
 
 from __future__ import annotations
 
-import json
 import logging
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
-import openai
 import requests
 from openai import OpenAI
 
-from rag_toolkit.core.config import Config
-from rag_toolkit.pipelines.context_expander import BM25Compressor, ContextExpander
-from rag_toolkit.pipelines.query_expander import MultiQueryGenerator
-from rag_toolkit.pipelines.reranker import XReranker, knowsrerank
-from rag_toolkit.storage.milvus_manager import MilvusManager
+from ragbricks.core.config import Config
+from ragbricks.core.prompts import STRUCTURED_QA_PROMPT
+from ragbricks.pipelines.context_expander import BM25Compressor, ContextExpander, bm25_available
+from ragbricks.pipelines.query_expander import MultiQueryGenerator
+from ragbricks.pipelines.reranker import XReranker, knowsrerank
+from ragbricks.storage.milvus_manager import MilvusManager
 
 logger = logging.getLogger(__name__)
 
@@ -280,7 +279,9 @@ class BaseRAGPipeline(ABC):
             List of reranked knowledge dicts with ``score`` field.
         """
         # 1. Initial recall
-        hits = self.search_data(query, collection_name, threshold=0.3, full_expr=condition or "", vec_expr=condition or "")
+        hits = self.search_data(
+            query, collection_name, threshold=0.3, full_expr=condition or "", vec_expr=condition or ""
+        )
         if not hits:
             return []
 
@@ -311,6 +312,7 @@ class BaseRAGPipeline(ABC):
 
         # 4. Cross-reference full paragraph content for group expansion
         paragraphs_by_doc = self.fetch_paragraph_content(doc_ids)
+        hit_contents = {k["paragraph_id"]: k["content"] for k in knowledges}
         for k in knowledges:
             doc_paras = paragraphs_by_doc.get(k["doc_id"], [])
             for p in doc_paras:
@@ -328,11 +330,43 @@ class BaseRAGPipeline(ABC):
                 if expanded:
                     k["content"] = expanded
 
-        # 5. BM25 compression for gold documents
+        # 5. BM25 compression for gold documents（bm25 可选依赖缺失时跳过压缩，不阻断检索）
         gold_ids = set(gold_doc_ids or [])
-        for k in knowledges:
-            if k["doc_id"] in gold_ids:
-                k["content"] = self.compressor.compress(k["content"], query=query)
+        if gold_ids and bm25_available():
+            for k in knowledges:
+                if k["doc_id"] in gold_ids:
+                    k["content"] = self.compressor.compress(k["content"], query=query)
+        elif gold_ids:
+            # 缺 bm25 extras：无法压缩，用字符预算截断避免 prompt 超上下文
+            budget = max(200, self.cfg.PARAGRAPH_LENGTH // 2)
+            for k in knowledges:
+                if k["doc_id"] in gold_ids and len(k["content"]) > budget:
+                    # content 已被 step 4 展开为 before+hit+after；命中段在中间，
+                    # 直接切头会把命中段丢掉 —— 以 hit 为锚，预算分给前后文。
+                    # 命中段落以展开源（paragraphs_by_doc）为准，避免 Milvus 与
+                    # fetch_paragraph_content 数据源不一致时锚点对不上
+                    candidates = [
+                        next((p.get("content", "") for p in paragraphs_by_doc.get(k["doc_id"], [])
+                              if p.get("paragraph_id") == k["paragraph_id"] and p.get("content")), ""),
+                        hit_contents.get(k["paragraph_id"], ""),
+                    ]
+                    hit = next((c for c in candidates if c and c in k["content"]), "")
+                    if hit:
+                        keep = max(0, budget - len(hit))
+                        if keep == 0:
+                            k["content"] = hit[:budget]
+                        else:
+                            before, after = k["content"].split(hit, 1)
+                            n_after = min(len(after), keep // 2)
+                            n_before = min(len(before), keep - n_after)
+                            k["content"] = before[len(before) - n_before:] + hit + after[:n_after]
+                    else:
+                        k["content"] = k["content"][:budget]
+            logger.warning(
+                "BM25 extras not installed (pip install \"ragbricks[bm25]\"); "
+                "skipping gold-document context compression — truncating to %d chars per doc.",
+                budget,
+            )
 
         # 6. Rerank
         corpus = [
@@ -389,7 +423,7 @@ class BaseRAGPipeline(ABC):
 
         # Output top paragraphs
         results = []
-        for did, paras in sorted_docs[:top_n_docs]:
+        for _did, paras in sorted_docs[:top_n_docs]:
             paras.sort(key=lambda x: x.get("score", 0), reverse=True)
             results.extend(paras[:top_k_paras])
 
@@ -514,15 +548,9 @@ class BaseRAGPipeline(ABC):
 如果信息不足以回答问题，请给出专业建议，不要编造。
 引用信息时注明来源（标题/出处）。"""
 
-        qa_prompt = (qa_prompt_template or """\
-用户问题: {query}
-
-参考信息:
-============
-{context}
-============
-
-请回答用户问题: {query}""").format(query=query, context=context_str)
+        qa_prompt = (qa_prompt_template or STRUCTURED_QA_PROMPT).format(
+            query=query, context=context_str
+        )
 
         messages = [
             {"role": "system", "content": sys_prompt},

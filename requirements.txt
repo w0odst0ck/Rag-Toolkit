@@ -1,3 +1,4 @@
+# 包已更名 ragbricks（原 rag_toolkit / rag-toolkit）；本文件仅保留历史参考，最新依赖见 pyproject.toml
 # rag-toolkit: Reusable RAG Building Blocks
 
 ## Core

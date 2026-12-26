@@ -14,9 +14,11 @@ Covers the fixed behaviour:
 
 import numpy as np
 import pytest
+
+pytest.importorskip("milvus_lite")
 from pymilvus import MilvusClient
 
-from rag_toolkit.storage.milvus_manager import MilvusManager
+from ragbricks.storage.milvus_manager import MilvusManager
 
 DIM = 8
 COLLECTION = "test_milvus_lite"

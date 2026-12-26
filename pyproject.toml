@@ -1,30 +1,120 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "rag-toolkit"
+name = "ragbricks"
 version = "0.1.0"
 description = "Reusable RAG building blocks: Milvus storage, reranking, query expansion, context compression"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"  # 3.13 暂不承诺：pymilvus 2.5.6 的 grpcio/pandas 传递栈未在 3.13 验证
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "w0odst0ck", email = "3092683927@qq.com" },
+]
+keywords = [
+    "rag",
+    "retrieval-augmented-generation",
+    "milvus",
+    "vector-database",
+    "reranker",
+    "bm25",
+    "llm",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Typing :: Typed",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
 dependencies = [
     # 精简自 requirements.txt：移除 xinference-client（reranker.py 已改 requests 直调 model server）
-    # pymilvus 锁 2.5.6：2.5.7+ 将 IndexParams 改为 list 子类，MilvusManager 的
-    # IndexParams(field_name=...) 调用会报 "list() takes no keyword arguments"；
-    # 2.6.x + milvus-lite 3.x 同样不兼容。2.5.6 是 smoke_full_chain.py 已验证版本。
-    "pymilvus==2.5.6",
-    "milvus-lite>=2.5.1,<3",
-    # milvus-lite 2.5.1 依赖 pkg_resources，要求 setuptools<81（与 requirements.txt 注释一致）
-    "setuptools<81",
-    "openai>=1.0.0",
-    "requests>=2.31.0",
-    "numpy>=1.24.0",
-    "loguru>=0.7.0",
-    "jieba>=0.42.1",
-    "rank-bm25>=0.2.2",
-    "pymysql>=1.1.0",
+    # pymilvus：MilvusManager 已改用公开 API prepare_index_params()（2.4+ 稳定），
+    # 不再依赖私有 IndexParams 构造 → 可放宽到 <3。2.5.6 是 tests/test_milvus_lite.py 验证版本。
+    "pymilvus>=2.5.6,<3",
+    # pymilvus 2.5.6 在非 win32 上无条件依赖 milvus-lite 与 setuptools（均无上限）——
+    # 约束必须下沉到基础依赖，否则 `pip install ragbricks` 会解析到 milvus-lite 3.x / setuptools>=81
+    "milvus-lite>=2.5.1,<3; sys_platform != 'win32'",
+    "setuptools>=80.9,<81; sys_platform != 'win32'",
+    "openai>=1.0.0,<4",
+    "requests>=2.31.0,<3",
+    "numpy>=1.26.0,<3",  # 1.26 是首个带 cp312 wheel 的版本
 ]
 
+[project.optional-dependencies]
+# 本地/离线 Milvus Lite 的版本约束。注意：pymilvus==2.5.6 自身已依赖 milvus-lite
+# （marker sys_platform != 'win32'）与 setuptools，故本 extra 只是「显式加锁」；
+# setuptools<81 仅在此覆盖（基础安装仍可能解析到 >=81，见 README 提示）。
+lite = ["milvus-lite>=2.5.1,<3; sys_platform != 'win32'", "setuptools<81; sys_platform != 'win32'"]
+# MySQL 存储后端（MysqlManager）。extras 故意只设下界（让用户可跟新版）；
+# 已验证组合见 uv.lock。
+mysql = ["pymysql>=1.1.0"]
+# BM25 上下文压缩（BM25Compressor）
+bm25 = ["jieba>=0.42.1", "rank-bm25>=0.2.2"]
+# 全部可选依赖
+all = ["ragbricks[mysql,bm25]"]
+
+[dependency-groups]
+# 开发/测试依赖（不进入库运行时依赖）
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+    # scripts/model_server.py 协议测试依赖（轻量，不含 torch）
+    "fastapi>=0.110.0",
+    "httpx>=0.27.0",
+    # model_server.py 模块级 from pydantic import ...（勿依赖 fastapi 传递引入）
+    "pydantic>=2.0.0",
+    "loguru>=0.7.0",
+    # download_bge_m3.py 只依赖 huggingface_hub（不需要 torch）
+    "huggingface_hub>=0.23.0",
+]
+
+# 自建 model server（scripts/model_server.py）运行所需重依赖（torch/CUDA 多 GB）；
+# 协议测试只用 dev 组（假模型注入）。源码检出后自建服务时：
+#   uv sync --group model-server
+# 注意：scripts/smoke_milvus_lite.py 也在模块级 import FlagEmbedding，跑它需要本组：
+#   uv run --group model-server python scripts/smoke_milvus_lite.py
+model-server = [
+    "loguru>=0.7.0",
+    "fastapi>=0.110.0",
+    "pydantic>=2.0.0",
+    "torch>=2.0.0",
+    "transformers>=4.40.0",
+    "FlagEmbedding>=1.2.0",
+    # model_server 的 __main__ 启动与 download_bge_m3.py 直接 import
+    "uvicorn>=0.30.0",
+    "huggingface_hub>=0.23.0",
+]
+
+[tool.uv]
+# pymilvus 2.5.6 的传递依赖无上限；用 uv 约束锁到已验证区间（只影响本仓开发/lock，
+# 不写进 wheel 的 Requires-Dist，避免强加给下游）
+constraint-dependencies = ["pandas>=2.2,<4", "protobuf>=4.25,<6"]
+default-groups = ["dev"]
+# 需要自建 model server 时额外加组：uv sync --group model-server
+
+[project.urls]
+Homepage = "https://github.com/w0odst0ck/Rag-Toolkit"
+Repository = "https://github.com/w0odst0ck/Rag-Toolkit"
+Issues = "https://github.com/w0odst0ck/Rag-Toolkit/issues"
+
 [tool.setuptools.packages.find]
-include = ["rag_toolkit*"]
+include = ["ragbricks*"]
+
+[tool.setuptools.package-data]
+ragbricks = ["py.typed"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+# 这些脚本/测试需要在 import 之前动态调整 sys.path
+"scripts/*.py" = ["E402"]
+"tests/test_*.py" = ["E402"]

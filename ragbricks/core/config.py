@@ -1,9 +1,9 @@
 """
-rag-toolkit / core / config.py
+ragbricks / core / config.py
 
 Centralized configuration pattern for RAG systems.
 Usage:
-    from rag_toolkit.core.config import Config
+    from ragbricks.core.config import Config
 
     cfg = Config()
     cfg.MILVUS_URI = "http://localhost:19530"
@@ -11,7 +11,8 @@ Usage:
 """
 
 from __future__ import annotations
-from dataclasses import dataclass, field
+
+from dataclasses import dataclass
 from typing import Optional
 
 

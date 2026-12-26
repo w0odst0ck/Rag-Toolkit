@@ -1,5 +1,5 @@
 """
-rag-toolkit / pipelines / context_expander.py
+ragbricks / pipelines / context_expander.py
 
 Context expansion and compression utilities for RAG pipelines.
 
@@ -10,14 +10,42 @@ Classes:
 
 from __future__ import annotations
 
+import functools
 import logging
 import re
 from typing import List, Optional
 
-import jieba
-from rank_bm25 import BM25Okapi
-
 logger = logging.getLogger(__name__)
+
+
+@functools.lru_cache(maxsize=1)
+def bm25_available() -> bool:
+    """判断 BM25 可选依赖（jieba + rank-bm25.BM25Okapi）是否可用。
+
+    与 _require_bm25 同一判据（导入实际用到的符号），避免两者漂移。
+    """
+    try:
+        _require_bm25()
+    except ImportError:
+        return False
+    return True
+
+
+def _require_bm25():
+    """惰性加载 BM25 可选依赖（jieba + rank-bm25）。
+
+    未安装时抛出带安装指引的 ImportError：
+        pip install "ragbricks[bm25]"
+    """
+    try:
+        import jieba
+        from rank_bm25 import BM25Okapi
+    except ImportError as exc:  # pragma: no cover - 依赖缺失路径
+        raise ImportError(
+            "BM25Compressor 需要可选依赖 jieba + rank-bm25；"
+            '请安装：pip install "ragbricks[bm25]"'
+        ) from exc
+    return jieba, BM25Okapi
 
 
 class BM25Compressor:
@@ -49,8 +77,9 @@ class BM25Compressor:
         if len(sentences) <= self.window_size * 2 + 1:
             return context
 
+        jieba, bm25_cls = _require_bm25()
         tokenized = [jieba.lcut(s) for s in sentences]
-        bm25 = BM25Okapi(tokenized)
+        bm25 = bm25_cls(tokenized)
 
         tokenized_query = jieba.lcut(query or context)
         scores = bm25.get_scores(tokenized_query)

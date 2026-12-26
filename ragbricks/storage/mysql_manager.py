@@ -1,5 +1,5 @@
 """
-rag-toolkit / storage / mysql_manager.py
+ragbricks / storage / mysql_manager.py
 
 Simple MySQL connection manager with execute_sql convenience.
 Uses ``pymysql`` or ``mysql-connector-python``.
@@ -13,7 +13,7 @@ from typing import Any, Optional, Union
 import pymysql
 from pymysql.cursors import DictCursor
 
-from rag_toolkit.core.config import Config
+from ragbricks.core.config import Config
 
 logger = logging.getLogger(__name__)
 

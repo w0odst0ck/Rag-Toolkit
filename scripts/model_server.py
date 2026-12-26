@@ -1,5 +1,5 @@
 """
-Rag-Toolkit / scripts / model_server.py
+ragbricks / scripts / model_server.py
 
 自建轻量 model server(替代 xinference),单文件 FastAPI 应用。
 
@@ -19,8 +19,9 @@ Rag-Toolkit / scripts / model_server.py
            "model": "...", "usage": {"prompt_tokens": N, "total_tokens": N}}
 
 模型:
-    bge-m3             → BGEM3FlagModel("/home/l/.cache/hf-bge-m3", use_fp16=False)
-    bge-reranker-v2-m3 → FlagReranker("/home/l/.cache/hf-reranker", use_fp16=False)
+    bge-m3             → BGEM3FlagModel(MODEL_PATHS["bge-m3"], use_fp16=False)
+    bge-reranker-v2-m3 → FlagReranker(MODEL_PATHS["bge-reranker-v2-m3"], use_fp16=False)
+    （路径可用 RAGBRICKS_MODEL_BGE_M3 / RAGBRICKS_MODEL_BGE_RERANKER 覆盖）
     设备:torch.cuda.is_available() 时 device="cuda",否则 CPU。
 
 加载策略:懒加载(首次请求才加载模型),threading.Lock 防并发重复加载,
@@ -28,7 +29,7 @@ Rag-Toolkit / scripts / model_server.py
 可选预热:环境变量 MODEL_PRELOAD=1 时启动即加载全部模型
 (避免重启后首请求触发 30s+ 加载;预热失败仅告警,首次请求仍会重试)。
 
-运行(在 Rag-Toolkit 目录):
+运行(在 ragbricks 目录):
     .venv/bin/python -m uvicorn scripts.model_server:app --port 9997
     # 带预热:
     MODEL_PRELOAD=1 .venv/bin/python -m uvicorn scripts.model_server:app --port 9997
@@ -44,26 +45,43 @@ import time
 from contextlib import asynccontextmanager
 from typing import Any
 
-import torch
 from fastapi import FastAPI, HTTPException
-from FlagEmbedding import BGEM3FlagModel
 from loguru import logger
 from pydantic import BaseModel, Field, field_validator
-from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+# 支持 `python scripts/model_server.py` 直接执行：把仓库根目录加入 sys.path
+if not __package__:
+    import sys
+
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from scripts._model_paths import MODEL_ENV_NAMES, bge_m3_dir, bge_reranker_dir, require_dir
 
 # ── 模型注册表 ────────────────────────────────────────────────────────
 # 本地模型路径,禁止触发 huggingface 下载。
+# 可用环境变量覆盖（多机部署 / 非默认缓存目录）：
+#   RAGBRICKS_MODEL_BGE_M3        默认 ~/.cache/huggingface/bge-m3
+#   RAGBRICKS_MODEL_BGE_RERANKER  默认 ~/.cache/huggingface/bge-reranker-v2-m3
 MODEL_PATHS: dict[str, str] = {
-    "bge-m3": "/home/l/.cache/hf-bge-m3",
-    "bge-reranker-v2-m3": "/home/l/.cache/hf-reranker",
+    "bge-m3": bge_m3_dir(),
+    "bge-reranker-v2-m3": bge_reranker_dir(),
 }
 # 模型归属方标识（OpenAI /v1/models 的 owned_by 字段），单一来源，避免散落字符串。
-MODEL_OWNER = "rag-toolkit"
+MODEL_OWNER = "ragbricks"
 # 只有 reranker 类模型允许用于 /v1/rerank
 RERANK_MODELS = {"bge-reranker-v2-m3"}
 EMBED_MODELS = {"bge-m3"}
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+def _detect_device() -> str:
+    """检测可用设备（惰性导入 torch：无 torch 时降到 CPU，便于仅跑协议测试）。"""
+    try:
+        import torch
+    except ImportError:
+        return "cpu"
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+DEVICE = _detect_device()
 
 # ── 启动预热 ────────────────────────────────────────────────────────
 # MODEL_PRELOAD=1 时启动即加载全部模型（避免重启后首请求 30s+ 加载超时）。
@@ -106,7 +124,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Rag-Toolkit Model Server", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="ragbricks Model Server", version="0.1.0", lifespan=lifespan)
 
 class RerankerModel:
     """bge-reranker-v2-m3 via transformers native API.
@@ -118,6 +136,8 @@ class RerankerModel:
     """
 
     def __init__(self, path: str, device: str):
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
         self.tokenizer = AutoTokenizer.from_pretrained(path)
         self.model = AutoModelForSequenceClassification.from_pretrained(path).to(device)
         self.model.eval()
@@ -128,6 +148,8 @@ class RerankerModel:
         inputs = self.tokenizer(
             pairs, padding=True, truncation=True, max_length=512, return_tensors="pt"
         ).to(self.device)
+        import torch
+
         with torch.no_grad():
             logits = self.model(**inputs).logits.squeeze(-1)
             return torch.sigmoid(logits).cpu().tolist()
@@ -140,13 +162,13 @@ _models: dict[str, Any] = {}  # model_name -> 已加载的模型实例
 
 def _load_model(name: str) -> Any:
     """按名称构造模型实例(仅在锁内调用)。"""
-    path = MODEL_PATHS[name]
-    # 显式校验本地目录:防止路径缺失/拼错时 FlagEmbedding 底层
-    # 把路径当 model id 回退到 HuggingFace Hub 下载(禁止触发下载)。
-    if not os.path.isdir(path):
-        raise FileNotFoundError(f"local model directory not found: {path}")
+    path = require_dir(
+        MODEL_PATHS[name], MODEL_ENV_NAMES.get(name, "RAGBRICKS_MODEL_*"), model_name=name
+    )
     logger.info(f"Loading model '{name}' from {path} on {DEVICE} ...")
     if name in EMBED_MODELS:
+        from FlagEmbedding import BGEM3FlagModel
+
         return BGEM3FlagModel(path, use_fp16=False, devices=[DEVICE])
     if name in RERANK_MODELS:
         return RerankerModel(path, DEVICE)

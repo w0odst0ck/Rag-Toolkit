@@ -1,5 +1,5 @@
 """
-rag-toolkit / pipelines / reranker.py
+ragbricks / pipelines / reranker.py
 
 Re-ranking modules for RAG pipelines.
 
@@ -16,7 +16,7 @@ import csv
 import logging
 from collections import defaultdict
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
+from typing import Dict, List, Literal, Optional, Sequence, Tuple
 
 import numpy as np
 import requests
@@ -232,14 +232,14 @@ class TwoStageReranker:
 
         top_indices = [idx for idx, _ in para_results[: self.top_k_paragraphs]]
 
+        # article_results 已按分数降序重排，条目为 (原始下标, 分数)；
+        # 必须用原始下标回查 article_ids，不能按位置 zip（否则分数配错文章）。
+        article_scores = {article_ids[idx]: score for idx, score in article_results}
+
         reranked = []
         for i in top_indices:
             k = dict(top_knowledges[i])
-            k["article_score"] = next(
-                (s for aid, s in zip(article_ids, [r[1] for r in article_results])
-                 if aid == str(k.get("law_id", ""))),
-                0.0,
-            )
+            k["article_score"] = article_scores.get(str(k.get("law_id", "")), 0.0)
             k["paragraph_score"] = float(para_results[
                 [r[0] for r in para_results].index(i)  # find the right score
             ][1])

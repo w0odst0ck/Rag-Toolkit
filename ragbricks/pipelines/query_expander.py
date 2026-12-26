@@ -1,5 +1,5 @@
 """
-rag-toolkit / pipelines / query_expander.py
+ragbricks / pipelines / query_expander.py
 
 Multi-query generation for improved retrieval coverage.
 
@@ -14,6 +14,8 @@ import logging
 from typing import List, Optional
 
 from openai import OpenAI
+
+from ragbricks.core.prompts import MULTI_QUERY_PROMPT_EN
 
 logger = logging.getLogger(__name__)
 
@@ -43,16 +45,8 @@ class MultiQueryGenerator:
 
     @staticmethod
     def _default_prompt() -> str:
-        return """\
-You are an AI language model assistant. Your task is to generate five different
-versions of the given user question to retrieve relevant documents from a vector
-database. By generating multiple perspectives on the user question, your goal is
-to help the user overcome some of the limitations of distance-based similarity
-search.
-
-Provide these alternative questions separated by newlines.
-
-Original question: {question}"""
+        # 单一来源：模板在 ragbricks.core.prompts（避免两处各自漂移）
+        return MULTI_QUERY_PROMPT_EN
 
     def generate(self, question: str, count: int = 5) -> List[str]:
         """Generate *count* alternative queries.

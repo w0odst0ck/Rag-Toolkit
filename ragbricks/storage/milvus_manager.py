@@ -1,5 +1,5 @@
 """
-rag-toolkit / storage / milvus_manager.py
+ragbricks / storage / milvus_manager.py
 
 Milvus CRUD and hybrid search wrapper.
 Works with PyMilvus >= 2.5 (BM25 full-text search + dense vector hybrid).
@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-import numpy as np
 from pymilvus import (
     AnnSearchRequest,
     CollectionSchema,
@@ -19,12 +18,10 @@ from pymilvus import (
     Function,
     FunctionType,
     MilvusClient,
-    RRFRanker,
     WeightedRanker,
 )
-from pymilvus.milvus_client.index import IndexParams
 
-from rag_toolkit.core.config import Config
+from ragbricks.core.config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -124,8 +121,10 @@ class MilvusManager:
             self.milvus.create_collection(
                 collection_name=collection_name, schema=schema, **kwargs
             )
-            # Dense index (required for vector ANN search).
-            ip_dense = IndexParams(
+            # 用公开 API prepare_index_params()（2.4+ 稳定接口），避免依赖私有
+            # pymilvus.milvus_client.index.IndexParams 构造签名（2.5.7+ 曾变过）
+            ip_dense = self.milvus.prepare_index_params()
+            ip_dense.add_index(
                 field_name="vector", index_type="AUTOINDEX", metric_type="COSINE"
             )
             self.milvus.create_index(
@@ -133,7 +132,8 @@ class MilvusManager:
             )
             # Sparse index (required for hybrid_search BM25 on the sparse_vector
             # output field of the built-in BM25 function).
-            ip_sparse = IndexParams(
+            ip_sparse = self.milvus.prepare_index_params()
+            ip_sparse.add_index(
                 field_name="sparse_vector",
                 index_type="SPARSE_INVERTED_INDEX",
                 metric_type="BM25",

@@ -32,3 +32,10 @@ output.txt
 
 # collab-flow work-items
 .flow/
+
+# 内部笔记（不进公开仓）
+memory/
+
+# 个人笔记 / TODO（只给自己的）
+notes/
+TODO

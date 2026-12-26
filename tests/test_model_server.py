@@ -223,7 +223,7 @@ def test_v1_models_openai_shape(client):
     for item in resp.json()["data"]:
         assert set(item.keys()) == {"id", "object", "owned_by"}
         assert item["object"] == "model"
-        assert item["owned_by"] == "rag-toolkit"
+        assert item["owned_by"] == "ragbricks"
 
 
 def test_v1_models_empty_registry(client, monkeypatch):

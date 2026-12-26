@@ -1,5 +1,5 @@
 """
-rag-toolkit / core / utils.py
+ragbricks / core / utils.py
 
 Standalone utility functions: text processing, timeout control, ID generation.
 """
@@ -12,12 +12,28 @@ import queue
 import random
 import re
 import string
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 
 class TimeoutError(Exception):
     """Raised when a function exceeds its allowed execution time."""
     pass
+
+
+def _kill_bounded(proc: multiprocessing.Process, grace: float) -> None:
+    """有界清理：terminate → join(timeout) → kill → join(timeout)。
+
+    子进程若忽略 SIGTERM 或卡在不可中断 I/O，join 不能无界等待。
+    """
+    try:
+        grace = min(max(1.0, float(grace)), 5.0)
+        proc.terminate()
+        proc.join(timeout=grace)
+        if proc.is_alive():
+            proc.kill()
+            proc.join(timeout=grace)
+    except Exception:  # noqa: BLE001 — 清理失败不得掩盖业务异常
+        pass
 
 
 def run_with_timeout(
@@ -33,8 +49,19 @@ def run_with_timeout(
     Raises:
         TimeoutError: if the function does not finish within *timeout_seconds*.
         Any exception raised by *func* is re-raised in the caller.
+
+    Note:
+        Requires the ``fork`` start method (Linux). On platforms without it the
+        nested target closure cannot be pickled and this raises RuntimeError;
+        use ``concurrent.futures`` + ``Future.result(timeout=...)`` there.
     """
-    result_queue: multiprocessing.Queue = multiprocessing.Queue(maxsize=1)
+    if "fork" not in multiprocessing.get_all_start_methods():  # pragma: no cover - 平台相关
+        raise RuntimeError(
+            "run_with_timeout requires the 'fork' start method, unavailable on this platform "
+            f"(available: {multiprocessing.get_all_start_methods()})"
+        )
+    ctx = multiprocessing.get_context("fork")
+    result_queue = ctx.Queue(maxsize=1)
 
     def target(q: multiprocessing.Queue) -> None:
         try:
@@ -43,7 +70,7 @@ def run_with_timeout(
         except Exception as e:
             q.put(e, timeout=timeout_seconds)
 
-    p = multiprocessing.Process(target=target, args=(result_queue,))
+    p = ctx.Process(target=target, args=(result_queue,))
     p.daemon = True
     p.start()
 
@@ -51,15 +78,22 @@ def run_with_timeout(
         result = result_queue.get(timeout=timeout_seconds)
         p.join(timeout=0)
     except (queue.Empty, multiprocessing.TimeoutError):
-        p.terminate()
-        p.join()
+        # 先采样退出状态：terminate/kill 会把 exitcode 覆盖成 -SIGTERM/-SIGKILL
+        p.join(timeout=0)
+        early_exit, exitcode = (not p.is_alive()), p.exitcode
+        if not early_exit:
+            _kill_bounded(p, timeout_seconds)
+        if early_exit:
+            raise RuntimeError(
+                f"Function terminated prematurely with exit code {exitcode} "
+                "(no result returned; unpicklable return value or SystemExit?)"
+            ) from None
         raise TimeoutError(
             f"Function execution timed out after {timeout_seconds} seconds."
-        )
+        ) from None
     finally:
         if p.is_alive():
-            p.terminate()
-            p.join()
+            _kill_bounded(p, timeout_seconds)
 
     if isinstance(result, Exception):
         raise result

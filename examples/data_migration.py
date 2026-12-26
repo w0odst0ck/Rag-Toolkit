@@ -1,5 +1,5 @@
 """
-rag-toolkit / examples / data_migration.py
+ragbricks / examples / data_migration.py
 
 Template: migrate structured data from MySQL → Milvus.
 
@@ -9,13 +9,9 @@ Replace the column/field names and embedding logic for your domain.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List
 
-from tqdm import tqdm
-
-from rag_toolkit.pipelines.base_rag import BaseRAGPipeline
-from rag_toolkit.storage.milvus_manager import MilvusManager
-from rag_toolkit.storage.mysql_manager import MysqlManager
+from ragbricks.storage.milvus_manager import MilvusManager
+from ragbricks.storage.mysql_manager import MysqlManager
 
 logger = logging.getLogger(__name__)
 

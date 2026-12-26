@@ -2,7 +2,7 @@ version: '3.5'
 
 services:
   etcd:
-    container_name: rag-toolkit-etcd
+    container_name: ragbricks-etcd
     image: quay.io/coreos/etcd:v3.5.18
     environment:
       - ETCD_AUTO_COMPACTION_MODE=revision
@@ -18,10 +18,10 @@ services:
       timeout: 20s
       retries: 3
     networks:
-      - rag-net
+      - ragbricks-net
 
   minio:
-    container_name: rag-toolkit-minio
+    container_name: ragbricks-minio
     image: minio/minio:RELEASE.2023-03-20T20-16-18Z
     environment:
       MINIO_ACCESS_KEY: minioadmin
@@ -38,10 +38,10 @@ services:
       timeout: 20s
       retries: 3
     networks:
-      - rag-net
+      - ragbricks-net
 
   milvus:
-    container_name: rag-toolkit-milvus
+    container_name: ragbricks-milvus
     image: milvusdb/milvus:v2.5.6
     command: ["milvus", "run", "standalone"]
     security_opt:
@@ -64,7 +64,7 @@ services:
       - "etcd"
       - "minio"
     networks:
-      - rag-net
+      - ragbricks-net
 
 volumes:
   etcd_data:
@@ -72,5 +72,5 @@ volumes:
   milvus_data:
 
 networks:
-  rag-net:
-    name: rag-toolkit-net
+  ragbricks-net:
+    name: ragbricks-net

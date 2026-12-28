@@ -149,14 +149,14 @@ print(result["answer"])
 ## 项目结构与部署
 
 ```
-ragbricks/
+src/ragbricks/              # 源码（src layout）
 ├── core/                   # 基础设施：config / utils / prompts
 ├── pipelines/              # RAG 流水线组件：base_rag / reranker / query_expander / context_expander
-├── storage/                # 存储层：milvus_manager / mysql_manager
-deploy/docker-compose.yml   # Milvus Standalone 部署
-examples/data_migration.py  # MySQL → Milvus 数据迁移示例
-scripts/model_server.py     # 自建 bge-m3 / bge-reranker model server
-tests/                      # Milvus Lite 与 model server 协议测试
+└── storage/                # 存储层：milvus_manager / mysql_manager
+tests/                      # 单元测试
+examples/                   # MySQL → Milvus 数据迁移示例
+scripts/                    # model server / 模型下载 / 冒烟脚本
+deploy/                     # Milvus Standalone docker-compose
 ```
 
 部署本地 Milvus：
@@ -173,3 +173,7 @@ pytest
 ruff check .
 uv build
 ```
+
+## 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md)。

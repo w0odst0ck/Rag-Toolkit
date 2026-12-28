@@ -102,6 +102,7 @@ Repository = "https://github.com/w0odst0ck/Rag-Toolkit"
 Issues = "https://github.com/w0odst0ck/Rag-Toolkit/issues"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["ragbricks*"]
 
 [tool.setuptools.package-data]
@@ -118,3 +119,7 @@ select = ["E", "F", "I", "B", "W"]
 # 这些脚本/测试需要在 import 之前动态调整 sys.path
 "scripts/*.py" = ["E402"]
 "tests/test_*.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

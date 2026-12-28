@@ -39,3 +39,9 @@ memory/
 # 个人笔记 / TODO（只给自己的）
 notes/
 TODO
+
+# 构建产物
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+__pycache__/

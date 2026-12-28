@@ -1,3 +1,4 @@
 include LICENSE
-include ragbricks/py.typed
+include src/ragbricks/py.typed
 include README.md
+include CHANGELOG.md

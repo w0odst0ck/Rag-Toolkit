@@ -3,8 +3,8 @@
 ## 开发环境
 
 ```bash
-git clone git@github.com:w0odst0ck/Rag-Toolkit.git
-cd Rag-Toolkit
+git clone git@github.com:w0odst0ck/ragbricks.git
+cd ragbricks
 uv sync --all-extras      # dev 组 + 全部可选依赖
 ```
 

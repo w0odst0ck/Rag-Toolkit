@@ -29,5 +29,5 @@
 - `run_with_timeout` 清理路径无界等待（terminate → kill 有界升级）
 - `milvus_manager` 改用公开 API `prepare_index_params()`（解除 2.5.7+ 私有 API 锁死）
 
-[Unreleased]: https://github.com/w0odst0ck/Rag-Toolkit/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/w0odst0ck/Rag-Toolkit/releases/tag/v0.1.0
+[Unreleased]: https://github.com/w0odst0ck/ragbricks/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/w0odst0ck/ragbricks/releases/tag/v0.1.0

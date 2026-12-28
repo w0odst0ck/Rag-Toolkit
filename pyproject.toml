@@ -97,9 +97,9 @@ default-groups = ["dev"]
 # 需要自建 model server 时额外加组：uv sync --group model-server
 
 [project.urls]
-Homepage = "https://github.com/w0odst0ck/Rag-Toolkit"
-Repository = "https://github.com/w0odst0ck/Rag-Toolkit"
-Issues = "https://github.com/w0odst0ck/Rag-Toolkit/issues"
+Homepage = "https://github.com/w0odst0ck/ragbricks"
+Repository = "https://github.com/w0odst0ck/ragbricks"
+Issues = "https://github.com/w0odst0ck/ragbricks/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
